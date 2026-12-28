@@ -1,0 +1,151 @@
+<dashboard version="2" theme="light">
+  <label>SAML group mapping</label>
+  <definition><![CDATA[
+{
+  "title": "SAML group mapping",
+  "description": "Splunk SAML groups with the IdP group name, description and members, and the role mapping to apply.",
+  "dataSources": {
+    "ds_map": {
+      "type": "ds.search",
+      "options": {
+        "query": "| rest /services/admin/SAML-groups count=0 splunk_server=local | eval group_id=title, current_roles=mvjoin(roles, \",\") | lookup idp_groups_lookup group_id OUTPUT display_name description member_count provider | eval status=if(isnull(display_name),\"unknown group id\",\"ok\") | table group_id display_name description member_count provider current_roles status",
+        "queryParameters": {
+          "earliest": "-24h",
+          "latest": "now"
+        }
+      }
+    },
+    "ds_unmapped": {
+      "type": "ds.search",
+      "options": {
+        "query": "| inputlookup idp_groups_lookup | join type=left group_id [| rest /services/admin/SAML-groups count=0 splunk_server=local | eval group_id=title, mapped=1 | table group_id mapped] | where isnull(mapped) | table group_id display_name description member_count provider | sort - member_count"
+      }
+    },
+    "ds_plan": {
+      "type": "ds.search",
+      "options": {
+        "query": "| makeresults | eval group_id=\"$gid$\", roles=\"$roles$\" | join type=left group_id [| rest /services/admin/SAML-groups count=0 splunk_server=local | eval group_id=title, current_roles=mvjoin(roles, \",\") | table group_id current_roles] | where group_id!=\"\" | samlmap op=map dryrun=$dry$ | table result detail group_id roles current_roles"
+      }
+    }
+  },
+  "visualizations": {
+    "v_map": {
+      "type": "splunk.table",
+      "title": "Splunk SAML groups with IdP names",
+      "dataSources": {
+        "primary": "ds_map"
+      }
+    },
+    "v_unmapped": {
+      "type": "splunk.table",
+      "title": "IdP groups not mapped to any Splunk role",
+      "dataSources": {
+        "primary": "ds_unmapped"
+      }
+    },
+    "v_plan": {
+      "type": "splunk.table",
+      "title": "Map a group to roles (dry run by default)",
+      "dataSources": {
+        "primary": "ds_plan"
+      }
+    },
+    "v_help": {
+      "type": "splunk.markdown",
+      "options": {
+        "markdown": "Group names come from the **IdP groups** input (sourcetype `idp:group`), refreshed into `idp_groups_lookup` every hour. Mapping is applied with `| samlmap op=map dryrun=false`. Keep dry run on to preview."
+      }
+    }
+  },
+  "inputs": {
+    "i_gid": {
+      "type": "input.text",
+      "title": "Group ID",
+      "options": {
+        "token": "gid",
+        "defaultValue": ""
+      }
+    },
+    "i_roles": {
+      "type": "input.text",
+      "title": "Roles (comma)",
+      "options": {
+        "token": "roles",
+        "defaultValue": ""
+      }
+    },
+    "i_dry": {
+      "type": "input.dropdown",
+      "title": "Dry run",
+      "options": {
+        "token": "dry",
+        "defaultValue": "true",
+        "items": [
+          {
+            "label": "On (preview only)",
+            "value": "true"
+          },
+          {
+            "label": "Off (apply)",
+            "value": "false"
+          }
+        ]
+      }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "globalInputs": [
+      "i_gid",
+      "i_roles",
+      "i_dry"
+    ],
+    "options": {
+      "submitButton": true
+    },
+    "structure": [
+      {
+        "item": "v_help",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 1200,
+          "h": 70
+        }
+      },
+      {
+        "item": "v_plan",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 70,
+          "w": 1200,
+          "h": 160
+        }
+      },
+      {
+        "item": "v_map",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 230,
+          "w": 1200,
+          "h": 360
+        }
+      },
+      {
+        "item": "v_unmapped",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 590,
+          "w": 1200,
+          "h": 320
+        }
+      }
+    ]
+  }
+}
+]]></definition>
+</dashboard>
